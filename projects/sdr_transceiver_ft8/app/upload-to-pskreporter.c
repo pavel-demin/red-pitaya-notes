@@ -9,7 +9,7 @@
 #include <arpa/inet.h>
 
 const char name[] = "report.pskreporter.info";
-const char soft[] = "Red Pitaya FT8 TRX 1.0";
+const char soft[] = "Red Pitaya FT8 TRX 1.1";
 
 int32_t read_int(char **pointer, int32_t *value)
 {
@@ -194,7 +194,7 @@ int main(int argc, char *argv[])
       copy_int1(&dst, snr);
       copy_char(&dst, "FT8");
       copy_int1(&dst, 1);
-      copy_int4(&dst, timegm(&tm) + 15);
+      copy_int4(&dst, timegm(&tm));  // The timestamp is the *start* of the transmission
 
       ++counter;
 
@@ -220,8 +220,8 @@ int main(int argc, char *argv[])
 
       sendto(sock, buffer, size, 0, (struct sockaddr *)&addr, sizeof(addr));
 
+      sequence += counter;
       counter = 0;
-      ++sequence;
       dst = start + 4;
     }
 
