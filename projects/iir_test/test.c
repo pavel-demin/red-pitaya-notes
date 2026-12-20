@@ -42,7 +42,7 @@ int main(int argc, char *argv[])
     y[1] = y[0] + y[1] * rise / 65536;
     y[0] = y[0] * fall / 65536;
   }
-  scale = (uint16_t)(4095 * 65535 / (y[2] >> 9));
+  scale = (uint16_t)(4095LL * 65536 * 512 / y[2]);
 
   for(i = 0; i < 1024; ++i)
   {

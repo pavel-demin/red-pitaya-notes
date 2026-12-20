@@ -526,7 +526,7 @@ int main(int argc, char *argv[])
           y[1] = y[0] + y[1] * r / 65536;
           y[0] = y[0] * f / 65536;
         }
-        s = (uint16_t)(4095 * 65535 / (y[2] >> 9));
+        s = (uint16_t)(4095LL * 65536 * 512 / y[2]);
 
         iir_params[0] = s;
         iir_params[1] = f;
