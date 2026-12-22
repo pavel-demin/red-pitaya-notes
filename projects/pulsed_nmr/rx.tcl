@@ -1,21 +1,31 @@
 # Create port_slicer
 cell port_slicer slice_0 {
-  DIN_WIDTH 8 DIN_FROM 2 DIN_TO 2
+  DIN_WIDTH 8 DIN_FROM 0 DIN_TO 0
 }
 
 # Create port_slicer
 cell port_slicer slice_1 {
-  DIN_WIDTH 64 DIN_FROM 31 DIN_TO 0
+  DIN_WIDTH 8 DIN_FROM 1 DIN_TO 1
 }
 
 # Create port_slicer
 cell port_slicer slice_2 {
-  DIN_WIDTH 64 DIN_FROM 47 DIN_TO 32
+  DIN_WIDTH 8 DIN_FROM 2 DIN_TO 2
 }
 
 # Create port_slicer
 cell port_slicer slice_3 {
-  DIN_WIDTH 64 DIN_FROM 63 DIN_TO 48
+  DIN_WIDTH 96 DIN_FROM 31 DIN_TO 0
+}
+
+# Create port_slicer
+cell port_slicer slice_4 {
+  DIN_WIDTH 96 DIN_FROM 63 DIN_TO 32
+}
+
+# Create port_slicer
+cell port_slicer slice_5 {
+  DIN_WIDTH 96 DIN_FROM 79 DIN_TO 64
 }
 
 # Create xlconcat
@@ -25,7 +35,7 @@ cell xilinx.com:ip:xlconcat concat_0 {
   IN1_WIDTH 32
   IN2_WIDTH 1
 } {
-  In0 slice_1/dout
+  In0 slice_3/dout
 }
 
 # Create axis_constant
@@ -54,16 +64,52 @@ cell xilinx.com:ip:dds_compiler dds_0 {
   aclk /pll_0/clk_out1
 }
 
-# Create xlconstant
+# Create xlconcat
+cell xilinx.com:ip:xlconcat concat_1 {
+  NUM_PORTS 3
+  IN0_WIDTH 32
+  IN1_WIDTH 32
+  IN2_WIDTH 1
+} {
+  In0 slice_4/dout
+}
+
+# Create axis_constant
+cell axis_constant phase_1 {
+  AXIS_TDATA_WIDTH 65
+} {
+  cfg_data concat_1/dout
+  aclk /pll_0/clk_out1
+}
+
+# Create dds_compiler
+cell xilinx.com:ip:dds_compiler dds_1 {
+  DDS_CLOCK_RATE 125
+  SPURIOUS_FREE_DYNAMIC_RANGE 138
+  FREQUENCY_RESOLUTION 0.2
+  PHASE_INCREMENT Streaming
+  PHASE_OFFSET Streaming
+  HAS_PHASE_OUT false
+  PHASE_WIDTH 30
+  OUTPUT_WIDTH 24
+  DSP48_USE Minimal
+  NEGATIVE_SINE true
+  RESYNC true
+} {
+  S_AXIS_PHASE phase_1/M_AXIS
+  aclk /pll_0/clk_out1
+}
+
+# Create constant
 cell constant const_0
 
-for {set i 0} {$i <= 1} {incr i} {
+for {set i 0} {$i <= 3} {incr i} {
 
   # Create port_slicer
   cell port_slicer dds_slice_$i {
-    DIN_WIDTH 48 DIN_FROM [expr 24 * $i + 23] DIN_TO [expr 24 * $i]
+    DIN_WIDTH 48 DIN_FROM [expr 24 * ($i % 2) + 23] DIN_TO [expr 24 * ($i % 2)]
   } {
-    din dds_0/m_axis_data_tdata
+    din dds_[expr $i / 2]/m_axis_data_tdata
   }
 
 }
@@ -83,7 +129,7 @@ for {set i 0} {$i <= 3} {incr i} {
     B_WIDTH 14
     P_WIDTH 24
   } {
-    A dds_slice_[expr $i % 2]/dout
+    A dds_slice_$i/dout
     B adc_slice_$i/dout
     CLK /pll_0/clk_out1
   }
@@ -92,7 +138,7 @@ for {set i 0} {$i <= 3} {incr i} {
   cell axis_variable rate_$i {
     AXIS_TDATA_WIDTH 16
   } {
-    cfg_data slice_2/dout
+    cfg_data slice_5/dout
     aclk /pll_0/clk_out1
     aresetn /rst_0/peripheral_aresetn
   }
@@ -215,30 +261,30 @@ cell xilinx.com:ip:axis_dwidth_converter conv_1 {
 
 # Create axis_fifo
 cell axis_fifo fifo_0 {
+  S_AXIS_TDATA_WIDTH 32
+  M_AXIS_TDATA_WIDTH 64
+  WRITE_DEPTH 4096
+} {
+  aclk /pll_0/clk_out1
+  aresetn slice_1/dout
+}
+
+# Create axis_event_sequencer_rx
+cell axis_event_sequencer_rx seq_0 {} {
+  S_AXIS_EVTS fifo_0/M_AXIS
+  S_AXIS conv_1/M_AXIS
+  aclk /pll_0/clk_out1
+  aresetn slice_0/dout
+}
+
+# Create axis_fifo
+cell axis_fifo fifo_1 {
   S_AXIS_TDATA_WIDTH 128
   M_AXIS_TDATA_WIDTH 32
   WRITE_DEPTH 4096
   ALWAYS_READY TRUE
 } {
+  S_AXIS seq_0/M_AXIS
   aclk /pll_0/clk_out1
-  aresetn slice_0/dout
-}
-
-# Create dsp48
-cell dsp48 mult_4 {
-  A_WIDTH 24
-  B_WIDTH 16
-  P_WIDTH 14
-} {
-  A dds_slice_0/dout
-  B slice_3/dout
-  CLK /pll_0/clk_out1
-}
-
-# Create axis_constant
-cell axis_constant output_0 {
-  AXIS_TDATA_WIDTH 16
-} {
-  cfg_data mult_4/P
-  aclk /pll_0/clk_out1
+  aresetn slice_2/dout
 }

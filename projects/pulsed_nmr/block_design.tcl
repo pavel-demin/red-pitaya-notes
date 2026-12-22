@@ -32,7 +32,7 @@ apply_bd_automation -rule xilinx.com:bd_rule:processing_system7 -config {
   Slave Disable
 } [get_bd_cells ps_0]
 
-# Create xlconstant
+# Create constant
 cell constant const_0
 
 # Create proc_sys_reset
@@ -75,7 +75,7 @@ cell axis_red_pitaya_dac dac_0 {
 
 # Create axi_hub
 cell axi_hub hub_0 {
-  CFG_DATA_WIDTH 128
+  CFG_DATA_WIDTH 192
   STS_DATA_WIDTH 64
 } {
   S_AXI ps_0/M_AXI_GP0
@@ -87,14 +87,14 @@ cell axi_hub hub_0 {
 
 # Create port_slicer
 cell port_slicer rst_slice_0 {
-  DIN_WIDTH 128 DIN_FROM 7 DIN_TO 0
+  DIN_WIDTH 192 DIN_FROM 7 DIN_TO 0
 } {
   din hub_0/cfg_data
 }
 
 # Create port_slicer
 cell port_slicer cfg_slice_0 {
-  DIN_WIDTH 128 DIN_FROM 63 DIN_TO 32
+  DIN_WIDTH 192 DIN_FROM 95 DIN_TO 32
 } {
   din hub_0/cfg_data
 }
@@ -105,13 +105,14 @@ module tx_0 {
   slice_0/din rst_slice_0/dout
   slice_1/din rst_slice_0/dout
   slice_2/din cfg_slice_0/dout
+  slice_3/din cfg_slice_0/dout
 }
 
 # RX
 
 # Create port_slicer
 cell port_slicer cfg_slice_1 {
-  DIN_WIDTH 128 DIN_FROM 127 DIN_TO 64
+  DIN_WIDTH 192 DIN_FROM 191 DIN_TO 96
 } {
   din hub_0/cfg_data
 }
@@ -120,13 +121,15 @@ module rx_0 {
   source projects/pulsed_nmr/rx.tcl
 } {
   slice_0/din rst_slice_0/dout
-  slice_1/din cfg_slice_1/dout
-  slice_2/din cfg_slice_1/dout
+  slice_1/din rst_slice_0/dout
+  slice_2/din rst_slice_0/dout
   slice_3/din cfg_slice_1/dout
-  concat_0/In1 tx_0/gate_0/rx_phase
-  concat_0/In2 tx_0/gate_0/sync
-  conv_1/M_AXIS tx_0/gate_0/S_AXIS
-  fifo_0/S_AXIS tx_0/gate_0/M_AXIS
+  slice_4/din cfg_slice_1/dout
+  slice_5/din cfg_slice_1/dout
+  concat_0/In1 tx_0/seq_0/rx1_phase
+  concat_0/In2 tx_0/seq_0/sync
+  concat_1/In1 tx_0/seq_0/rx2_phase
+  concat_1/In2 tx_0/seq_0/sync
 }
 
 # Create axis_combiner
@@ -135,8 +138,8 @@ cell  xilinx.com:ip:axis_combiner comb_0 {
   TDATA_NUM_BYTES 2
   NUM_SI 2
 } {
-  S00_AXIS tx_0/zeroer_0/M_AXIS
-  S01_AXIS rx_0/output_0/M_AXIS
+  S00_AXIS tx_0/output_0/M_AXIS
+  S01_AXIS tx_0/output_1/M_AXIS
   M_AXIS dac_0/S_AXIS
   aclk pll_0/clk_out1
   aresetn rst_0/peripheral_aresetn
@@ -156,28 +159,33 @@ delete_bd_objs [get_bd_ports exp_n_tri_io]
 # Create output port
 create_bd_port -dir O -from 7 -to 0 exp_n_tri_io
 
+# Create constant
+cell constant const_1 {
+  CONST_WIDTH 1
+  CONST_VALUE 0
+}
+
 # Create xlconcat
 cell xilinx.com:ip:xlconcat concat_0 {
-  NUM_PORTS 3
-  IN0_WIDTH 1
+  NUM_PORTS 2
+  IN0_WIDTH 7
   IN1_WIDTH 1
-  IN2_WIDTH 6
 } {
-  In0 tx_0/delay_1/Q
-  In1 tx_0/not_0/Res
+  In0 tx_0/delay_2/Q
+  In1 const_1/dout
   dout exp_n_tri_io
 }
 
 # Create port_slicer
 cell port_slicer exp_slice_0 {
-  DIN_WIDTH 128 DIN_FROM 1 DIN_TO 1
+  DIN_WIDTH 192 DIN_FROM 1 DIN_TO 1
 } {
   din hub_0/cfg_data
 }
 
 # Create port_slicer
 cell port_slicer exp_slice_1 {
-  DIN_WIDTH 128 DIN_FROM 14 DIN_TO 8
+  DIN_WIDTH 192 DIN_FROM 14 DIN_TO 8
 } {
   din hub_0/cfg_data
 }
@@ -204,12 +212,12 @@ cell xilinx.com:ip:xlconcat concat_2 {
   IN3_WIDTH 1
 } {
   In0 tx_0/fifo_0/write_count
-  In1 tx_0/fifo_1/write_count
-  In2 rx_0/fifo_0/read_count
-  In3 tx_0/gate_0/enbl
+  In1 rx_0/fifo_0/write_count
+  In2 rx_0/fifo_1/read_count
+  In3 rx_0/seq_0/enbl
   dout hub_0/sts_data
 }
 
 wire tx_0/fifo_0/S_AXIS hub_0/M00_AXIS
-wire tx_0/fifo_1/S_AXIS hub_0/M01_AXIS
-wire rx_0/fifo_0/M_AXIS hub_0/S02_AXIS
+wire rx_0/fifo_0/S_AXIS hub_0/M01_AXIS
+wire rx_0/fifo_1/M_AXIS hub_0/S02_AXIS

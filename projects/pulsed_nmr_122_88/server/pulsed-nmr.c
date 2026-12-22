@@ -18,7 +18,13 @@
 
 #define ADDR_DAC 0x0F /* AD5622 address 3 */
 
-ssize_t i2c_write_data16(int fd, uint16_t data)
+struct __attribute__((packed)) command
+{
+  uint8_t code;
+  uint32_t data[8];
+};
+
+ssize_t i2c_write_data(int fd, uint16_t data)
 {
   uint8_t buffer[2];
   buffer[0] = data >> 8;
@@ -30,25 +36,26 @@ int main(int argc, char *argv[])
 {
   int fd, sock_server, sock_client;
   int i2c_fd, i2c_dac;
-  volatile void *cfg, *sts, *rx_data_fifo, *tx_evts_fifo, *rx_evts_fifo;
-  volatile uint32_t *rx_freq, *tx_freq;
+  volatile void *cfg, *sts, *rx_data_fifo;
+  volatile uint64_t *tx_evts_fifo, *rx_evts_fifo;
+  volatile uint32_t *tx1_freq, *tx2_freq, *rx1_freq, *rx2_freq;
   volatile uint16_t *rx_rate, *tx_evts_cntr, *rx_evts_cntr, *rx_data_cntr, *rx_data_enbl;
-  volatile int16_t *out2_level;
   volatile uint8_t *rst, *pins;
   struct sockaddr_in addr;
-  uint64_t code, command, counter, data, *tx_evts, *rx_evts;
-  uint32_t tx_evts_pos, tx_evts_len, rx_evts_pos, rx_evts_len, *buffer;
+  struct command c;
+  uint64_t *tx_evts, *rx_evts;
+  uint32_t counter, tx_evts_pos, tx_evts_len, rx_evts_pos, rx_evts_len, *buffer;
   uint32_t timeout = 3000, one = 1, cnt = 5;
   size_t n;
 
   tx_evts_len = 0;
-  tx_evts = malloc(16777216);
+  tx_evts = malloc(33554432);
   rx_evts_len = 0;
   rx_evts = malloc(8388608);
 
   buffer = malloc(32768);
 
-  if(tx_evts == NULL || buffer == NULL)
+  if(tx_evts == NULL || rx_evts == NULL || buffer == NULL)
   {
     perror("malloc");
     return EXIT_FAILURE;
@@ -65,7 +72,7 @@ int main(int argc, char *argv[])
   {
     if(ioctl(i2c_fd, I2C_SLAVE, ADDR_DAC) >= 0)
     {
-      if(i2c_write_data16(i2c_fd, 0x0000) > 0)
+      if(i2c_write_data(i2c_fd, 0x0000) > 0)
       {
         i2c_dac = 1;
       }
@@ -75,18 +82,17 @@ int main(int argc, char *argv[])
   cfg = mmap(NULL, sysconf(_SC_PAGESIZE), PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0x40000000);
   sts = mmap(NULL, sysconf(_SC_PAGESIZE), PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0x41000000);
   tx_evts_fifo = mmap(NULL, 16*sysconf(_SC_PAGESIZE), PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0x42000000);
-  rx_evts_fifo = mmap(NULL, 8*sysconf(_SC_PAGESIZE), PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0x43000000);
+  rx_evts_fifo = mmap(NULL, 4*sysconf(_SC_PAGESIZE), PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0x43000000);
   rx_data_fifo = mmap(NULL, 16*sysconf(_SC_PAGESIZE), PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0x44000000);
 
   rst = (uint8_t *)(cfg + 0);
   pins = (uint8_t *)(cfg + 1);
 
-  tx_freq = (uint32_t *)(cfg + 4);
-
-  rx_freq = (uint32_t *)(cfg + 8);
-  rx_rate = (uint16_t *)(cfg + 12);
-
-  out2_level = (int16_t *)(cfg + 14);
+  tx1_freq = (uint32_t *)(cfg + 4);
+  tx2_freq = (uint32_t *)(cfg + 8);
+  rx1_freq = (uint32_t *)(cfg + 12);
+  rx2_freq = (uint32_t *)(cfg + 16);
+  rx_rate = (uint16_t *)(cfg + 20);
 
   tx_evts_cntr = (uint16_t *)(sts + 0);
   rx_evts_cntr = (uint16_t *)(sts + 2);
@@ -95,16 +101,20 @@ int main(int argc, char *argv[])
 
   *rst &= ~7;
 
-  /* set default TX phase increment */
-  *tx_freq = (uint32_t)floor(10000000 / 122.88e6 * 0x3fffffff + 0.5);
+  /* set default TX1 phase increment */
+  *tx1_freq = (uint32_t)floor(10000000 / 122.88e6 * 0x3fffffff + 0.5);
 
-  /* set default RX phase increment */
-  *rx_freq = (uint32_t)floor(10000000 / 122.88e6 * 0x3fffffff + 0.5);
+  /* set default TX2 phase increment */
+  *tx2_freq = (uint32_t)floor(10000000 / 122.88e6 * 0x3fffffff + 0.5);
+
+  /* set default RX1 phase increment */
+  *rx1_freq = (uint32_t)floor(10000000 / 122.88e6 * 0x3fffffff + 0.5);
+
+  /* set default RX2 phase increment */
+  *rx2_freq = (uint32_t)floor(10000000 / 122.88e6 * 0x3fffffff + 0.5);
+
   /* set default RX sample rate */
   *rx_rate = 48;
-
-  /* set default OUT2 level */
-  *out2_level = 0;
 
   if((sock_server = socket(AF_INET, SOCK_STREAM, 0)) < 0)
   {
@@ -146,67 +156,40 @@ int main(int argc, char *argv[])
 
     while(1)
     {
-      if(recv(sock_client, (char *)&command, 8, MSG_WAITALL) <= 0) break;
-      code = command >> 60;
-      data = command & 0xfffffffffffffffULL;
-      switch(code)
+      if(recv(sock_client, &c, 33, MSG_WAITALL) <= 0) break;
+      switch(c.code)
       {
         case 0:
-          /* set TX and RX phase increments */
-          *tx_freq = (uint32_t)floor((data & 0x3fffffff) / 122.88e6 * 0x3fffffff + 0.5);
-          *rx_freq = (uint32_t)floor((data >> 30) / 122.88e6 * 0x3fffffff + 0.5);
+          *tx1_freq = (uint32_t)floor(c.data[0] / 122.88e6 * 0x3fffffff + 0.5);
+          *tx2_freq = (uint32_t)floor(c.data[1] / 122.88e6 * 0x3fffffff + 0.5);
+          *rx1_freq = (uint32_t)floor(c.data[2] / 122.88e6 * 0x3fffffff + 0.5);
+          *rx2_freq = (uint32_t)floor(c.data[3] / 122.88e6 * 0x3fffffff + 0.5);
+          if(c.data[4] >= 48 && c.data[4] <= 3072) *rx_rate = c.data[4];
+          if(c.data[5] <= 4095 && i2c_dac != 0)
+          {
+            ioctl(i2c_fd, I2C_SLAVE, ADDR_DAC);
+            i2c_write_data(i2c_fd, c.data[5]);
+          }
+          if(c.data[6] <= 127) *pins = c.data[6];
           break;
         case 1:
-          /* set RX sample rate */
-          if(data < 48 || data > 3072) continue;
-          *rx_rate = data;
-          break;
-        case 2:
-          /* set DAC level */
-          if(data > 4095) continue;
-          if(i2c_dac == 0) continue;
-          ioctl(i2c_fd, I2C_SLAVE, ADDR_DAC);
-          i2c_write_data16(i2c_fd, data);
-          break;
-        case 3:
-          /* set OUT2 level */
-          if(data > 32766) continue;
-          *out2_level = data;
-          break;
-        case 4:
-          /* set pin */
-          if(data > 6) continue;
-          *pins |= (1 << data);
-          break;
-        case 5:
-          /* clear pin */
-          if(data > 6) continue;
-          *pins &= ~(1 << data);
-          break;
-        case 6:
           /* clear TX and RX events */
           tx_evts_len = 0;
           rx_evts_len = 0;
           break;
-        case 7:
+        case 2:
           /* add TX event */
           if(tx_evts_len >= 1048576) continue;
           ++tx_evts_len;
-          /* set delay, sync, gate and level */
-          memcpy(tx_evts + (tx_evts_len - 1) * 2, &data, 8);
-          memset(tx_evts + (tx_evts_len - 1) * 2 + 1, 0, 8);
+          memcpy(tx_evts + (tx_evts_len - 1) * 4, c.data, 32);
           break;
-        case 8:
-          /* set TX and RX phases */
-          memcpy(tx_evts + (tx_evts_len - 1) * 2 + 1, &data, 8);
-          break;
-        case 9:
+        case 3:
           /* add RX event */
           if(rx_evts_len >= 1048576) continue;
           ++rx_evts_len;
-          memcpy(rx_evts + (rx_evts_len - 1), &data, 8);
+          memcpy(rx_evts + (rx_evts_len - 1), c.data, 8);
           break;
-        case 10:
+        case 4:
           /* start sequence */
           counter = 0;
           tx_evts_pos = 0;
@@ -219,10 +202,10 @@ int main(int argc, char *argv[])
           /* clear TX and RX FIFO */
           *rst &= ~6; *rst |= 6;
 
-          while(counter < data)
+          while(counter < c.data[0])
           {
             /* read I/Q samples from FIFO */
-            if(n > data - counter) n = data - counter;
+            if(n > c.data[0] - counter) n = c.data[0] - counter;
             if(*rx_data_cntr < n * 4) usleep(500);
             if(*rst & 1 && *rx_data_enbl == 0 && *rx_data_cntr < n * 4) break;
             if(*rx_data_cntr >= n * 4)
@@ -233,16 +216,19 @@ int main(int argc, char *argv[])
             }
 
             /* write TX events to FIFO */
-            while(*tx_evts_cntr < 16380 && tx_evts_pos < tx_evts_len)
+            while(*tx_evts_cntr < 16376 && tx_evts_pos < tx_evts_len)
             {
-              memcpy(tx_evts_fifo, tx_evts + tx_evts_pos * 2, 16);
+              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 0);
+              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 1);
+              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 2);
+              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 3);
               ++tx_evts_pos;
             }
 
             /* write RX events to FIFO */
-            while(*rx_evts_cntr < 8190 && rx_evts_pos < rx_evts_len)
+            while(*rx_evts_cntr < 4094 && rx_evts_pos < rx_evts_len)
             {
-              memcpy(rx_evts_fifo, rx_evts + rx_evts_pos, 8);
+              *rx_evts_fifo = *(rx_evts + rx_evts_pos);
               ++rx_evts_pos;
             }
 
