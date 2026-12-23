@@ -187,6 +187,8 @@ module axi_hub #
   localparam integer STS_SIZE = STS_DATA_WIDTH / 32;
   localparam integer STS_WIDTH = STS_SIZE > 1 ? $clog2(STS_SIZE) : 1;
 
+  reg [CFG_DATA_WIDTH-1:0] int_cfg_reg = {(CFG_DATA_WIDTH){1'b0}};
+
   reg [3:0] int_awcntr_reg = 4'd0;
   reg [3:0] int_arcntr_reg = 4'd0;
 
@@ -221,18 +223,14 @@ module axi_hub #
   wire [21:0] int_waddr_wire;
   wire [21:0] int_raddr_wire;
 
-  wire [31:0] int_cfg_mux [CFG_SIZE-1:0];
-  wire [31:0] int_sts_mux [STS_SIZE-1:0];
-
   wire [31:0] int_rdata_mux [MUX_SIZE-1:0];
   wire [MUX_SIZE-1:0] int_wsel_wire, int_rsel_wire;
 
   wire [HUB_SIZE-1:0] int_bsel_wire;
 
-  wire [CFG_SIZE-1:0] int_ce_wire;
   wire int_we_wire, int_re_wire;
 
-  genvar j, k;
+  genvar j;
 
   assign int_awready_wire = int_bready_wire & int_wvalid_wire & int_wlast_wire;
   assign int_wready_wire = int_bready_wire & int_awvalid_wire;
@@ -250,8 +248,8 @@ module axi_hub #
 
   assign int_rdata_wire[0] = int_rdata_mux[int_araddr_wire[27:24]];
 
-  assign int_rdata_mux[0] = int_cfg_mux[int_raddr_wire[CFG_WIDTH-1:0]];
-  assign int_rdata_mux[1] = int_sts_mux[int_raddr_wire[STS_WIDTH-1:0]];
+  assign int_rdata_mux[0] = cfg_data[int_raddr_wire[CFG_WIDTH-1:0]*32+:32];
+  assign int_rdata_mux[1] = sts_data[int_raddr_wire[STS_WIDTH-1:0]*32+:32];
 
   generate
     for(j = 0; j < HUB_SIZE; j = j + 1)
@@ -272,32 +270,32 @@ module axi_hub #
     end
   endgenerate
 
-  generate
-    for(j = 0; j < CFG_SIZE; j = j + 1)
-    begin : CFG_WORDS
-      assign int_cfg_mux[j] = cfg_data[j*32+31:j*32];
-      assign int_ce_wire[j] = int_wsel_wire[0] & (int_waddr_wire[CFG_WIDTH-1:0] == j);
-      for(k = 0; k < 32; k = k + 1)
-      begin : CFG_BITS
-        FDRE #(
-          .INIT(1'b0)
-        ) FDRE_inst (
-          .CE(int_ce_wire[j] & int_wstrb_wire[k/8]),
-          .C(aclk),
-          .R(~aresetn),
-          .D(int_wdata_wire[k]),
-          .Q(cfg_data[j*32 + k])
-        );
+  always @(posedge aclk)
+  begin
+    if(~aresetn)
+    begin
+      int_cfg_reg <= {(CFG_DATA_WIDTH){1'b0}};
+    end
+    else if(int_wsel_wire[0])
+    begin
+      if(int_wstrb_wire[0])
+      begin
+        int_cfg_reg[int_waddr_wire[CFG_WIDTH-1:0]*32+:8] <= int_wdata_wire[7:0];
+      end
+      if(int_wstrb_wire[1])
+      begin
+        int_cfg_reg[int_waddr_wire[CFG_WIDTH-1:0]*32+8+:8] <= int_wdata_wire[15:8];
+      end
+      if(int_wstrb_wire[2])
+      begin
+        int_cfg_reg[int_waddr_wire[CFG_WIDTH-1:0]*32+16+:8] <= int_wdata_wire[23:16];
+      end
+      if(int_wstrb_wire[3])
+      begin
+        int_cfg_reg[int_waddr_wire[CFG_WIDTH-1:0]*32+24+:8] <= int_wdata_wire[31:24];
       end
     end
-  endgenerate
-
-  generate
-    for(j = 0; j < STS_SIZE; j = j + 1)
-    begin : STS_WORDS
-      assign int_sts_mux[j] = sts_data[j*32+31:j*32];
-    end
-  endgenerate
+  end
 
   always @(posedge aclk)
   begin
@@ -489,5 +487,7 @@ module axi_hub #
     .in_data(int_mdata_wire[5]), .in_valid(int_mvalid_wire[5]), .in_ready(int_mready_wire[5]),
     .out_data(m05_axis_tdata), .out_valid(m05_axis_tvalid), .out_ready(m05_axis_tready)
   );
+
+  assign cfg_data = int_cfg_reg;
 
 endmodule
