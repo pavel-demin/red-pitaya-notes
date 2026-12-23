@@ -27,10 +27,10 @@ module axis_accumulator #
   output wire                          m_axis_tvalid
 );
 
-  reg [M_AXIS_TDATA_WIDTH-1:0] int_accu_reg;
+  reg [M_AXIS_TDATA_WIDTH-1:0] int_data_reg;
   reg [CNTR_WIDTH-1:0] int_cntr_reg;
 
-  wire [M_AXIS_TDATA_WIDTH-1:0] sum_accu_wire;
+  wire [M_AXIS_TDATA_WIDTH-1:0] int_data_wire;
   wire int_last_wire, int_ready_wire;
 
   assign int_last_wire = int_cntr_reg >= cfg_data;
@@ -38,11 +38,11 @@ module axis_accumulator #
   generate
     if(AXIS_TDATA_SIGNED == "TRUE")
     begin : SIGNED
-      assign sum_accu_wire = $signed(int_accu_reg) + $signed(s_axis_tdata);
+      assign int_data_wire = $signed(int_data_reg) + $signed(s_axis_tdata);
     end
     else
     begin : UNSIGNED
-      assign sum_accu_wire = int_accu_reg + s_axis_tdata;
+      assign int_data_wire = int_data_reg + s_axis_tdata;
     end
   endgenerate
 
@@ -75,19 +75,19 @@ module axis_accumulator #
   begin
     if(~aresetn)
     begin
-      int_accu_reg <= {(M_AXIS_TDATA_WIDTH){1'b0}};
+      int_data_reg <= {(M_AXIS_TDATA_WIDTH){1'b0}};
       int_cntr_reg <= {(CNTR_WIDTH){1'b0}};
     end
     else if(s_axis_tvalid & s_axis_tready)
     begin
       if(int_last_wire)
       begin
-        int_accu_reg <= {(M_AXIS_TDATA_WIDTH){1'b0}};
+        int_data_reg <= {(M_AXIS_TDATA_WIDTH){1'b0}};
         int_cntr_reg <= {(CNTR_WIDTH){1'b0}};
       end
       else
       begin
-        int_accu_reg <= sum_accu_wire;
+        int_data_reg <= int_data_wire;
         int_cntr_reg <= int_cntr_reg + 1'b1;
       end
     end
@@ -97,7 +97,7 @@ module axis_accumulator #
     .DATA_WIDTH(M_AXIS_TDATA_WIDTH)
   ) buf_0 (
     .aclk(aclk), .aresetn(aresetn),
-    .in_data(sum_accu_wire), .in_valid(s_axis_tvalid & int_last_wire), .in_ready(int_ready_wire),
+    .in_data(int_data_wire), .in_valid(s_axis_tvalid & int_last_wire), .in_ready(int_ready_wire),
     .out_data(m_axis_tdata), .out_valid(m_axis_tvalid), .out_ready(m_axis_tready)
   );
 
