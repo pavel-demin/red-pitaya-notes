@@ -422,7 +422,7 @@ int main(int argc, char *argv[])
       else if(code == 18)
       {
         /* set total number of samples */
-        *(uint32_t *)(cfg + 80) = data - 1;
+        *(uint32_t *)(cfg + 80) = data + 28;
       }
       else if(code == 19)
       {
@@ -434,7 +434,7 @@ int main(int argc, char *argv[])
       {
         /* read oscilloscope data */
         pre = *(uint32_t *)(cfg + 76) + 1;
-        tot = *(uint32_t *)(cfg + 80) + 1;
+        tot = *(uint32_t *)(cfg + 80) - 28;
         start = *(uint32_t *)(sts + 32) >> 1;
         start = (start - pre) & 0x007FFFFF;
         if(start + tot <= 0x007FFFFF)

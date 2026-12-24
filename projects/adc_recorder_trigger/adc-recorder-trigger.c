@@ -65,7 +65,7 @@ int main()
   *(uint32_t *)(cfg + 12) = 1024 - 1;
 
   /* set total number of samples (up to 8 * 1024 * 1024 - 1) */
-  *(uint32_t *)(cfg + 16) = 1024 * 1024 - 1;
+  *(uint32_t *)(cfg + 16) = 1024 * 1024 + 28;
 
   /* set decimation factor for CIC filter (from 5 to 3125) */
   /* combined (CIC and FIR) decimation factor is twice greater */
@@ -82,7 +82,7 @@ int main()
   }
 
   start = *(uint32_t *)(sts + 0) >> 1;
-  start = (start - 1024) & 0x007FFFC0;
+  start = (start - 1024) & 0x007FFFFF;
 
   /* print IN1 and IN2 samples */
   for(i = 0; i < 1024 * 1024; ++i)

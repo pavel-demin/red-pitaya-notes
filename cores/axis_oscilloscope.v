@@ -7,7 +7,6 @@ module axis_oscilloscope #
   parameter integer CNTR_WIDTH = 12
 )
 (
-  // System signals
   input  wire                        aclk,
   input  wire                        aresetn,
 
@@ -19,75 +18,80 @@ module axis_oscilloscope #
 
   output wire [CNTR_WIDTH:0]         sts_data,
 
-  // Slave side
   input  wire [AXIS_TDATA_WIDTH-1:0] s_axis_tdata,
   input  wire                        s_axis_tvalid,
   output wire                        s_axis_tready,
 
-  // Master side
   output wire [AXIS_TDATA_WIDTH-1:0] m_axis_tdata,
   output wire                        m_axis_tvalid
 );
 
   reg [CNTR_WIDTH-1:0] int_addr_reg, int_cntr_reg;
-  reg int_run_reg, int_pre_reg, int_trg_reg, int_tot_reg;
+  reg [1:0] int_case_reg;
+  reg int_enbl_reg;
+
+  wire int_valid_wire;
+
+  assign int_valid_wire = s_axis_tvalid & int_enbl_reg;
 
   always @(posedge aclk)
   begin
     if(~aresetn)
     begin
-      int_addr_reg <= {(CNTR_WIDTH){1'b0}};
       int_cntr_reg <= {(CNTR_WIDTH){1'b0}};
-      int_run_reg <= 1'b0;
-      int_pre_reg <= 1'b0;
-      int_trg_reg <= 1'b0;
-      int_tot_reg <= 1'b0;
+      int_case_reg <= 2'd0;
+      int_enbl_reg <= 1'b0;
     end
-    else if(int_run_reg)
+    else
     begin
-      if(int_pre_reg & trg_flag)
-      begin
-        int_trg_reg <= 1'b1;
-      end
-
-      if(s_axis_tvalid)
+      if(int_valid_wire)
       begin
         int_cntr_reg <= int_cntr_reg + 1'b1;
-
-        if(int_cntr_reg == pre_data)
-        begin
-          int_pre_reg <= 1'b1;
-        end
-
-        if(~int_tot_reg & int_trg_reg)
-        begin
-          int_addr_reg <= int_cntr_reg;
-          int_cntr_reg <= pre_data + int_cntr_reg[5:0];
-          int_tot_reg <= 1'b1;
-        end
-
-        if(int_tot_reg & (int_cntr_reg == tot_data))
-        begin
-          int_run_reg <= 1'b0;
-        end
       end
-    end
-    else if(run_flag)
-    begin
-      int_addr_reg <= {(CNTR_WIDTH){1'b0}};
-      int_cntr_reg <= {(CNTR_WIDTH){1'b0}};
-      int_run_reg <= 1'b1;
-      int_pre_reg <= 1'b0;
-      int_trg_reg <= 1'b0;
-      int_tot_reg <= 1'b0;
+
+      case(int_case_reg)
+        2'd0:
+        begin
+          if(run_flag)
+          begin
+            int_cntr_reg <= {(CNTR_WIDTH){1'b0}};
+            int_enbl_reg <= 1'b1;
+            int_case_reg <= 2'd1;
+          end
+        end
+        2'd1:
+        begin
+          if(s_axis_tvalid & (int_cntr_reg == pre_data))
+          begin
+            int_case_reg <= 2'd2;
+          end
+        end
+        2'd2:
+        begin
+          if(trg_flag)
+          begin
+            int_addr_reg <= int_cntr_reg;
+            int_cntr_reg <= pre_data;
+            int_case_reg <= 2'd3;
+          end
+        end
+        2'd3:
+        begin
+          if(s_axis_tvalid & (int_cntr_reg == tot_data))
+          begin
+            int_enbl_reg <= 1'b0;
+            int_case_reg <= 2'd0;
+          end
+        end
+      endcase
     end
   end
 
-  assign sts_data = {int_addr_reg, int_run_reg};
+  assign sts_data = {int_addr_reg, int_enbl_reg};
 
   assign s_axis_tready = 1'b1;
 
   assign m_axis_tdata = s_axis_tdata;
-  assign m_axis_tvalid = int_run_reg & s_axis_tvalid;
+  assign m_axis_tvalid = int_valid_wire;
 
 endmodule
