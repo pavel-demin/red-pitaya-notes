@@ -8,16 +8,13 @@ module axis_histogram #
   parameter integer BRAM_ADDR_WIDTH = 14
 )
 (
-  // System signals
   input  wire                         aclk,
   input  wire                         aresetn,
 
-  // Slave side
   input  wire [AXIS_TDATA_WIDTH-1:0]  s_axis_tdata,
   input  wire                         s_axis_tvalid,
   output wire                         s_axis_tready,
 
-  // BRAM port
   (* X_INTERFACE_INFO = "xilinx.com:interface:bram:1.0 b_bram CLK" *)
   output wire                         b_bram_clk,
   (* X_INTERFACE_INFO = "xilinx.com:interface:bram:1.0 b_bram RST" *)
@@ -34,11 +31,10 @@ module axis_histogram #
   input  wire [BRAM_DATA_WIDTH-1:0]   b_bram_rdata
 );
 
-  reg [BRAM_ADDR_WIDTH-1:0] int_addr_reg, int_addr_next;
-  reg [BRAM_DATA_WIDTH-1:0] int_data_reg, int_data_next;
-  reg [1:0] int_case_reg, int_case_next;
-  reg int_tready_reg, int_tready_next;
-  reg int_we_reg, int_we_next;
+  reg [BRAM_ADDR_WIDTH-1:0] int_addr_reg;
+  reg [BRAM_DATA_WIDTH-1:0] int_data_reg;
+  reg [1:0] int_case_reg;
+  reg int_tready_reg, int_we_reg;
 
   always @(posedge aclk)
   begin
@@ -52,45 +48,30 @@ module axis_histogram #
     end
     else
     begin
-      int_addr_reg <= int_addr_next;
-      int_data_reg <= int_data_next;
-      int_case_reg <= int_case_next;
-      int_tready_reg <= int_tready_next;
-      int_we_reg <= int_we_next;
-    end
-  end
-
-  always @*
-  begin
-    int_addr_next = int_addr_reg;
-    int_data_next = int_data_reg;
-    int_case_next = int_case_reg;
-    int_tready_next = int_tready_reg;
-    int_we_next = int_we_reg;
-
-    case(int_case_reg)
-      2'd0:
-      begin
-        if(s_axis_tvalid)
+      case(int_case_reg)
+        2'd0:
         begin
-          int_addr_next = s_axis_tdata[BRAM_ADDR_WIDTH-1:0];
-          int_tready_next = 1'b0;
-          int_case_next = 2'd1;
+          if(s_axis_tvalid)
+          begin
+            int_addr_reg <= s_axis_tdata[BRAM_ADDR_WIDTH-1:0];
+            int_tready_reg <= 1'b0;
+            int_case_reg <= 2'd1;
+          end
         end
-      end
-      2'd1:
-      begin
-        int_data_next = b_bram_rdata + 1'b1;
-        int_we_next = ~&b_bram_rdata;
-        int_case_next = 2'd2;
-      end
-      2'd2:
-      begin
-        int_tready_next = 1'b1;
-        int_we_next = 1'b0;
-        int_case_next = 2'd0;
-      end
-    endcase
+        2'd1:
+        begin
+          int_data_reg <= b_bram_rdata + 1'b1;
+          int_we_reg <= ~&b_bram_rdata;
+          int_case_reg <= 2'd2;
+        end
+        2'd2:
+        begin
+          int_tready_reg <= 1'b1;
+          int_we_reg <= 1'b0;
+          int_case_reg <= 2'd0;
+        end
+      endcase
+    end
   end
 
   assign s_axis_tready = int_tready_reg;
