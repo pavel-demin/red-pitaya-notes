@@ -15,13 +15,14 @@ module axis_red_pitaya_adc #
   input  wire [15:0] adc_dat_b,
 
   // Master side
-  output wire        m_axis_tvalid,
-  output wire [31:0] m_axis_tdata
+  output wire [31:0] m_axis_tdata,
+  output wire        m_axis_tvalid
 );
+
   localparam PADDING_WIDTH = 16 - ADC_DATA_WIDTH;
 
-  reg  [ADC_DATA_WIDTH-1:0] int_dat_a_reg;
-  reg  [ADC_DATA_WIDTH-1:0] int_dat_b_reg;
+  reg [ADC_DATA_WIDTH-1:0] int_dat_a_reg;
+  reg [ADC_DATA_WIDTH-1:0] int_dat_b_reg;
 
   always @(posedge aclk)
   begin
@@ -35,6 +36,7 @@ module axis_red_pitaya_adc #
 
   assign m_axis_tdata = {
     {(PADDING_WIDTH+1){int_dat_b_reg[ADC_DATA_WIDTH-1]}}, ~int_dat_b_reg[ADC_DATA_WIDTH-2:0],
-    {(PADDING_WIDTH+1){int_dat_a_reg[ADC_DATA_WIDTH-1]}}, ~int_dat_a_reg[ADC_DATA_WIDTH-2:0]};
+    {(PADDING_WIDTH+1){int_dat_a_reg[ADC_DATA_WIDTH-1]}}, ~int_dat_a_reg[ADC_DATA_WIDTH-2:0]
+  };
 
 endmodule
