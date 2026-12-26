@@ -13,12 +13,12 @@ module axis_variable #
   input  wire [AXIS_TDATA_WIDTH-1:0] cfg_data,
 
   // Master side
-  input  wire                        m_axis_tready,
   output wire [AXIS_TDATA_WIDTH-1:0] m_axis_tdata,
-  output wire                        m_axis_tvalid
+  output wire                        m_axis_tvalid,
+  input  wire                        m_axis_tready
 );
 
-  reg  int_init_reg;
+  reg int_init_reg;
 
   always @(posedge aclk)
   begin
