@@ -16,12 +16,12 @@ module axis_variant #
   input  wire [AXIS_TDATA_WIDTH-1:0] cfg_data1,
 
   // Master side
-  input  wire                        m_axis_tready,
   output wire [AXIS_TDATA_WIDTH-1:0] m_axis_tdata,
-  output wire                        m_axis_tvalid
+  output wire                        m_axis_tvalid,
+  input  wire                        m_axis_tready
 );
 
-  reg  int_init_reg;
+  reg int_init_reg;
 
   wire [AXIS_TDATA_WIDTH-1:0] int_data_wire;
 
@@ -39,6 +39,5 @@ module axis_variant #
     .in_data(int_data_wire), .in_valid(int_init_reg | (m_axis_tdata != int_data_wire)), .in_ready(),
     .out_data(m_axis_tdata), .out_valid(m_axis_tvalid), .out_ready(m_axis_tready)
   );
-
 
 endmodule
