@@ -45,6 +45,7 @@ int main(int argc, char *argv[])
   struct command c;
   uint64_t *tx_evts, *rx_evts;
   uint32_t counter, tx_evts_pos, tx_evts_len, rx_evts_pos, rx_evts_len, *buffer;
+  uint32_t tx_evts_room, rx_evts_room;
   uint32_t timeout = 3000, one = 1, cnt = 5;
   size_t n;
 
@@ -216,20 +217,21 @@ int main(int argc, char *argv[])
             }
 
             /* write TX events to FIFO */
-            while(*tx_evts_cntr < 16376 && tx_evts_pos < tx_evts_len)
+            if(*tx_evts_cntr < 16376 && tx_evts_pos < tx_evts_len)
             {
-              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 0);
-              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 1);
-              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 2);
-              *tx_evts_fifo = *(tx_evts + tx_evts_pos * 4 + 3);
-              ++tx_evts_pos;
+              tx_evts_room = (16384 - *tx_evts_cntr) / 8;
+              if(tx_evts_room > tx_evts_len - tx_evts_pos) tx_evts_room = tx_evts_len - tx_evts_pos;
+              memcpy(tx_evts_fifo, tx_evts + tx_evts_pos * 4, tx_evts_room * 32);
+              tx_evts_pos += tx_evts_room;
             }
 
             /* write RX events to FIFO */
-            while(*rx_evts_cntr < 4094 && rx_evts_pos < rx_evts_len)
+            if(*rx_evts_cntr < 4094 && rx_evts_pos < rx_evts_len)
             {
-              *rx_evts_fifo = *(rx_evts + rx_evts_pos);
-              ++rx_evts_pos;
+              rx_evts_room = (4096 - *rx_evts_cntr) / 2;
+              if(rx_evts_room > rx_evts_len - rx_evts_pos) rx_evts_room = rx_evts_len - rx_evts_pos;
+              memcpy(rx_evts_fifo, rx_evts + rx_evts_pos, rx_evts_room * 8);
+              rx_evts_pos += rx_evts_room;
             }
 
             /* start RX and TX */
