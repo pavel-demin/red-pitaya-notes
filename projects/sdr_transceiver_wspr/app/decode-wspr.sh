@@ -63,7 +63,7 @@ echo "Uploading ..."
 
 # sort by highest SNR, then print unique date/time/band/call combinations,
 # and then sort them by date/time/frequency
-sort -nr -k 3,3 $ALLMEPT | awk '!seen[$1"_"$2"_"int($5)"_"$7] {print} {++seen[$1"_"$2"_"int($5)"_"$7]}' | sort -n -k 1,1 -k 2,2 -k 5,5 -o $ALLMEPT
+sort -nr -k 3,3 $ALLMEPT | awk '!seen[$1"_"$2"_"int($5)"_"$6] {print} {++seen[$1"_"$2"_"int($5)"_"$6]}' | sort -n -k 1,1 -k 2,2 -k 5,5 -o $ALLMEPT
 
 curl -sS -m 30 -F allmept=@$ALLMEPT -F call=$CALL -F grid=$GRID -F version=$VERSION http://wsprnet.org/post > /dev/null
 
