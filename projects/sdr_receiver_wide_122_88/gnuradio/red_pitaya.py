@@ -9,7 +9,7 @@ from gnuradio import gr, blocks
 class source(gr.hier_block2):
   '''Red Pitaya Source'''
 
-  rates = {3840000:16, 5120000:12, 6144000:10, 7680000:8, 10240000:6}
+  rates = {3840000:16, 5120000:12, 6144000:10, 7680000:8, 10240000:6, 12288000:5}
 
   def __init__(self, addr, port, rate, freq1, freq2, corr):
     gr.hier_block2.__init__(
@@ -31,7 +31,7 @@ class source(gr.hier_block2):
       code = source.rates[rate]
       self.sock.send(struct.pack('<I', 0<<28 | code))
     else:
-      raise ValueError("acceptable sample rates are 3.84M, 5.12M, 6.144M, 7.68M, 10.24M")
+      raise ValueError("acceptable sample rates are 3.84M, 5.12M, 6.144M, 7.68M, 10.24M, 12.288M")
 
   def set_freq1(self, freq, corr):
     self.sock.send(struct.pack('<I', 1<<28 | int((1.0 + 1e-6 * corr) * freq)))
