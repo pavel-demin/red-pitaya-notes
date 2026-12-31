@@ -92,10 +92,12 @@ class FigureTab:
         self.cursorLabels = {}
         self.cursorValues = {}
         self.cursorMarkers = {}
-        self.cursorPressed = {}
+        self.cursorActive = {}
+        self.cursorReleasers = {}
         for i in range(len(self.cursors)):
             self.cursorMarkers[i] = None
-            self.cursorPressed[i] = False
+            self.cursorActive[i] = False
+            self.cursorReleasers[i] = None
             self.cursorLabels[i] = QLabel("Cursor %d, kHz" % (i + 1))
             self.cursorLabels[i].setStyleSheet("color: %s" % self.colors[i])
             self.cursorValues[i] = QSpinBox()
@@ -105,9 +107,8 @@ class FigureTab:
             self.toolbar.addWidget(self.cursorLabels[i])
             self.toolbar.addWidget(self.cursorValues[i])
             self.cursorValues[i].valueChanged.connect(partial(self.set_cursor, i))
-            self.canvas.mpl_connect("button_press_event", partial(self.press_marker, i))
-            self.canvas.mpl_connect("motion_notify_event", partial(self.move_marker, i))
-            self.canvas.mpl_connect("button_release_event", partial(self.release_marker, i))
+        self.canvas.mpl_connect("motion_notify_event", self.on_motion)
+        self.canvas.mpl_connect("pick_event", self.on_pick)
         self.toolbar.addSeparator()
         self.plotButton = QPushButton("Rescale")
         self.toolbar.addWidget(self.plotButton)
@@ -134,7 +135,7 @@ class FigureTab:
             if self.mode == "smith":
                 (self.cursorMarkers[i],) = axes.plot(0.0, 0.0, marker="o", color=self.colors[i])
             else:
-                self.cursorMarkers[i] = axes.axvline(0.0, color=self.colors[i], linewidth=2)
+                self.cursorMarkers[i] = axes.axvline(0.0, color=self.colors[i], linewidth=2, picker=True, pickradius=5)
             self.set_cursor(i, self.cursorValues[i].value())
 
     def set_cursor(self, index, value):
@@ -185,30 +186,22 @@ class FigureTab:
             row[8].set_text(unicode_minus("%.2f" % rl))
         self.canvas.draw()
 
-    def press_marker(self, index, event):
+    def on_motion(self, event):
         if not event.inaxes:
             return
-        if self.mode == "smith":
-            return
-        marker = self.cursorMarkers[index]
-        if marker is None:
-            return
-        contains, misc = marker.contains(event)
-        if not contains:
-            return
-        self.cursorPressed[index] = True
+        for i in range(len(self.cursorActive)):
+            if self.cursorActive[i]:
+                self.cursorValues[i].setValue(int(event.xdata + 0.5))
 
-    def move_marker(self, index, event):
-        if not event.inaxes:
-            return
-        if self.mode == "smith":
-            return
-        if not self.cursorPressed[index]:
-            return
-        self.cursorValues[index].setValue(event.xdata)
+    def on_pick(self, event):
+        for i in range(len(self.cursorMarkers)):
+            if event.artist == self.cursorMarkers[i]:
+                self.cursorActive[i] = True
+                self.cursorReleasers[i] = self.canvas.mpl_connect("button_release_event", partial(self.on_release, i))
 
-    def release_marker(self, index, event):
-        self.cursorPressed[index] = False
+    def on_release(self, index, event):
+        self.cursorActive[index] = False
+        self.canvas.mpl_disconnect(self.cursorReleasers[index])
 
     def xlim(self, freq):
         start = freq[0]
@@ -250,8 +243,8 @@ class FigureTab:
         if limit1 is not None:
             axes1.set_ylim(limit1)
         (self.curve1,) = axes1.plot(freq, data1, color="blue", label=label1)
-        self.add_cursors(axes1)
         if data2 is None:
+            self.add_cursors(axes1)
             self.canvas.draw()
             return
         axes1.tick_params("y", color="blue", labelcolor="blue")
@@ -266,6 +259,7 @@ class FigureTab:
         axes2.tick_params("y", color="red", labelcolor="red")
         axes2.yaxis.label.set_color("red")
         (self.curve2,) = axes2.plot(freq, data2, color="red", label=label2)
+        self.add_cursors(axes2)
         self.canvas.draw()
 
     def plot_gain(self, gain):
