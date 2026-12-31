@@ -14,7 +14,7 @@ parameters:
   - id: rate
     label: Sample Rate
     dtype: int
-    default: 500000
+    default: 3840000
   - id: freq1
     label: Center Frequency 1
     dtype: real
