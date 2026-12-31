@@ -94,10 +94,14 @@ int main(int argc, char *argv[])
     *rx_rst &= ~1;
     *rx_sel = 0;
     *rx_rate = 1000;
+
     for(i = 0; i < 8; ++i)
     {
       rx_freq[i] = (uint32_t)floor(600000 / 125.0e6 * 0xffffffff + 0.5);
     }
+
+    *rx_rst &= ~2;
+    *rx_rst |= 2;
 
     if((sock_client = accept(sock_server, NULL, NULL)) < 0)
     {
@@ -128,6 +132,9 @@ int main(int argc, char *argv[])
         {
           rx_freq[i] = (uint32_t)floor(modf(ctrl.freq[i] / 125.0e6, &integral) * 0xffffffff + 0.5);
         }
+
+        *rx_rst &= ~2;
+        *rx_rst |= 2;
       }
 
       if(*rx_cntr >= 2048)

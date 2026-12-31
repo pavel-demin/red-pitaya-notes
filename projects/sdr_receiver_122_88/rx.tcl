@@ -16,6 +16,13 @@ cell port_slicer slice_0 {
 
 # Create port_slicer
 cell port_slicer slice_1 {
+  DIN_WIDTH 288 DIN_FROM 1 DIN_TO 1
+} {
+  din hub_0/cfg_data
+}
+
+# Create port_slicer
+cell port_slicer slice_2 {
   DIN_WIDTH 288 DIN_FROM 31 DIN_TO 16
 } {
   din hub_0/cfg_data
@@ -24,7 +31,7 @@ cell port_slicer slice_1 {
 for {set i 0} {$i <= 7} {incr i} {
 
   # Create port_slicer
-  cell port_slicer slice_[expr $i + 2] {
+  cell port_slicer slice_[expr $i + 3] {
     DIN_WIDTH 288 DIN_FROM [expr $i + 8] DIN_TO [expr $i + 8]
   } {
     din hub_0/cfg_data
@@ -34,12 +41,12 @@ for {set i 0} {$i <= 7} {incr i} {
   cell port_selector selector_$i {
     DOUT_WIDTH 16
   } {
-    cfg slice_[expr $i + 2]/dout
+    cfg slice_[expr $i + 3]/dout
     din /adc_0/m_axis_tdata
   }
 
   # Create port_slicer
-  cell port_slicer slice_[expr $i + 10] {
+  cell port_slicer slice_[expr $i + 11] {
     DIN_WIDTH 288 DIN_FROM [expr 32 * $i + 63] DIN_TO [expr 32 * $i + 32]
   } {
     din hub_0/cfg_data
@@ -49,9 +56,9 @@ for {set i 0} {$i <= 7} {incr i} {
   cell dds dds_$i {
     NEGATIVE_SINE TRUE
   } {
-    pinc slice_[expr $i + 10]/dout
+    pinc slice_[expr $i + 11]/dout
     aclk /pll_0/clk_out1
-    aresetn /rst_0/peripheral_aresetn
+    aresetn slice_1/dout
   }
 
 }
@@ -83,7 +90,7 @@ for {set i 0} {$i <= 15} {incr i} {
   cell axis_variable rate_$i {
     AXIS_TDATA_WIDTH 16
   } {
-    cfg_data slice_1/dout
+    cfg_data slice_2/dout
     aclk /pll_0/clk_out1
     aresetn /rst_0/peripheral_aresetn
   }
